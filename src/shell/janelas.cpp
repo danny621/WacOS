@@ -284,13 +284,29 @@ int Candidate(HWND h) {
     return 0;
 }
 
+// Windows held back by TelaCheiaExclusiva: looked at again every 3 s until the full-screen state is over. Windows keeps
+// reporting it for a moment after another window comes to the front, and that window stayed without its Mac bar.
+std::set<HWND> g_espera;
+UINT_PTR g_esperaTimer;
+void Consider(HWND h);
+void CALLBACK EsperaTick(HWND, UINT, UINT_PTR id, DWORD) {
+    if (!g_espera.empty() && TelaCheiaExclusiva()) return;
+    KillTimer(nullptr, id); g_esperaTimer = 0;
+    auto v = g_espera; g_espera.clear();
+    for (HWND w : v) if (IsWindow(w)) Consider(w);
+}
+
 void Consider(HWND h) {
     int tipo = g_proc ? Candidate(h) : 0;
     if (!tipo) return;
     DWORD pid = 0, tid = GetWindowThreadProcessId(h, &pid);
     if (!tid || pid == GetCurrentProcessId()) return;
     if (JaTem(tid)) { PostMessageW(h, WM_NULL, 0, 0); return; }
-    if (TelaCheiaExclusiva()) return;  // jogo/apresentação em tela cheia: nada novo agora (volta na próxima janela)
+    if (TelaCheiaExclusiva()) {  // jogo/apresentação em tela cheia: nada novo agora (EsperaTick looks again when it is over)
+        if (g_espera.size() < 64) g_espera.insert(h);
+        if (!g_esperaTimer) g_esperaTimer = SetTimer(nullptr, 0, 3000, EsperaTick);
+        return;
+    }
     if (g_cheio) return;  // tabela de ganchos cheia: não adianta tentar (GanchoFalhou)
     bool is32 = false;
     Permissao pm = Allowed(h, pid, &is32);
