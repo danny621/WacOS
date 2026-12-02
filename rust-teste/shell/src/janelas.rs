@@ -458,6 +458,23 @@ fn hook(h: HWND, tid: u32, is32: bool, onde: &str) {
         }
     }
 }
+/// Windows held back by tela_cheia_exclusiva: looked at again every 3 s until the full-screen state is over. Windows keeps
+/// reporting it for a moment after another window comes to the front, and that window stayed without its Mac bar.
+static ESPERA: Global<Vec<isize>> = Global::new(Vec::new());
+static ESPERA_TIMER: Global<usize> = Global::new(0);
+unsafe extern "system" fn espera_tick(_: HWND, _: u32, id: usize, _: u32) {
+    if !ESPERA.get().is_empty() && tela_cheia_exclusiva() {
+        return;
+    }
+    let _ = KillTimer(None, id);
+    *ESPERA_TIMER.get() = 0;
+    for w in std::mem::take(ESPERA.get()) {
+        let h = HWND(w as *mut _);
+        if IsWindow(h).as_bool() {
+            consider(h);
+        }
+    }
+}
 fn consider(h: HWND) {
     let st = s();
     let tipo = if st.proc_.is_some() { candidate(h) } else { 0 };
@@ -475,8 +492,19 @@ fn consider(h: HWND) {
         }
         return;
     }
-    if tela_cheia_exclusiva() || st.cheio {
-        return; // jogo/apresentação em tela cheia, ou tabela de ganchos cheia: nada novo agora
+    if st.cheio {
+        return; // tabela de ganchos cheia: nada novo agora
+    }
+    if tela_cheia_exclusiva() {
+        // jogo/apresentação em tela cheia: nada novo agora (espera_tick looks again when it is over)
+        let e = ESPERA.get();
+        if e.len() < 64 && !e.contains(&(h.0 as isize)) {
+            e.push(h.0 as isize);
+        }
+        if *ESPERA_TIMER.get() == 0 {
+            *ESPERA_TIMER.get() = unsafe { SetTimer(None, 0, 3000, Some(espera_tick)) };
+        }
+        return;
     }
     let mut is32 = false;
     let pm = allowed(h, pid, &mut is32);

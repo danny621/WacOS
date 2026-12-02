@@ -1528,6 +1528,11 @@ unsafe extern "system" fn on_win_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: 
     if ev == EVENT_SYSTEM_FOREGROUND {
         revelar::foreground(h);
         jogo::foreground(h);
+        // a window that was open while a full-screen app held the title bars back, or when the Shell started, gets its
+        // Mac bar when it comes to the front (before, only a window being shown was looked at)
+        if !h.0.is_null() && !shell::so_dock() {
+            janelas::foreground(h);
+        }
     }
     check_fullscreen();
 }
