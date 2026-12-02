@@ -1,0 +1,51 @@
+# Test-only build of the green-fullscreen-rust branch (NOT part of the pull request).
+# build-rust.ps1 expects the maintainer's PC (ferramentas bins and the C++ gancho DLL are not in the repo),
+# so the five test-tool bins are stubbed here and the result is uploaded as an artifact to test on a real PC.
+name: test-green-fullscreen
+
+on:
+  push:
+    branches: [ci-test-green-fullscreen]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust targets
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add i686-pc-windows-msvc
+
+      - name: Stub the test tools that are not in the repo
+        shell: pwsh
+        run: |
+          $d = 'rust-teste\ferramentas\src\bin'
+          New-Item -ItemType Directory -Force $d | Out-Null
+          foreach ($n in 'bandeja_teste','dialogo_teste','menu_teste','perfil','svg2png') {
+            if (-not (Test-Path "$d\$n.rs")) { Set-Content "$d\$n.rs" 'fn main() {}' }
+          }
+
+      - name: Build (edition Unica, like the published release)
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File rust-teste\build-rust.ps1 -Unica
+
+      - name: Collect the files this change touches
+        shell: pwsh
+        run: |
+          $b = 'rust-teste\dist\WacOS-Unica\bin'
+          New-Item -ItemType Directory -Force out | Out-Null
+          foreach ($f in 'WacOSShell.exe','WacOSWindow.dll','WacOSWindow32.dll','WacOSSettings.exe','versao.txt') { Copy-Item "$b\$f" out\ }
+          Get-ChildItem out | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: green-fullscreen-test-files
+          path: out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-bin-folder
+          path: rust-teste/dist/WacOS-Unica/bin
