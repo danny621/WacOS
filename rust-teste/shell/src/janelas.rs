@@ -248,6 +248,11 @@ fn tela_cheia_exclusiva() -> bool {
         if q == QUNS_BUSY && (fg.is_invalid() || fpid == GetCurrentProcessId()) {
             return false;
         }
+        // Windows can go on reporting "busy" long after the full-screen window is gone (seen for minutes after a window
+        // left the green button's full screen): it only counts while the window in front really covers its monitor
+        if q == QUNS_BUSY && !cobre_monitor(fg) {
+            return false;
+        }
         let agora = comum::windows::Win32::System::SystemInformation::GetTickCount64();
         if agora - ULTIMO.load(Ordering::Relaxed) > 60000 {
             ULTIMO.store(agora, Ordering::Relaxed);
