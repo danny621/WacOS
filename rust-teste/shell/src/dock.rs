@@ -3280,7 +3280,10 @@ unsafe fn icons_proc_v(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         }
         WM_DOCKFRAME => {
             let now = anim::now();
-            let dt = if st.last_frame != 0.0 { ((now - st.last_frame) / 1000.0).clamp(0.0, 0.05) as f32 } else { 0.016 };
+            // the frame clock stops while nothing moves: the first frame after a pause counts as one frame, not as the
+            // whole pause (which made the magnification jump about half way in a single frame on entering and leaving)
+            let gap = now - st.last_frame;
+            let dt = if st.last_frame != 0.0 && gap < 100.0 { (gap / 1000.0).clamp(0.0, 0.05) as f32 } else { 0.016 };
             st.last_frame = now;
             // ampliação (exponencial por tempo, igual em 60 ou 144 Hz). Like the Mac Dock, it eases in over ~0.2 s when
             // the pointer arrives and settles back more gently (~0.3 s) when it leaves; following the pointer along the
