@@ -3282,9 +3282,12 @@ unsafe fn icons_proc_v(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             let now = anim::now();
             let dt = if st.last_frame != 0.0 { ((now - st.last_frame) / 1000.0).clamp(0.0, 0.05) as f32 } else { 0.016 };
             st.last_frame = now;
-            // ampliação: chega ao alvo em ~0,15 s (exponencial por tempo, igual em 60 ou 144 Hz)
+            // ampliação (exponencial por tempo, igual em 60 ou 144 Hz). Like the Mac Dock, it eases in over ~0.2 s when
+            // the pointer arrives and settles back more gently (~0.3 s) when it leaves; following the pointer along the
+            // Dock stays immediate (layout reads mouse_x directly)
             let target = if st.mouse_x >= 0.0 && !st.dragging { 1.0 } else { 0.0 };
-            st.mag_amt += (target - st.mag_amt) * (1.0 - (-dt / 0.05).exp());
+            let tau = if target > st.mag_amt { 0.07 } else { 0.10 };
+            st.mag_amt += (target - st.mag_amt) * (1.0 - (-dt / tau).exp());
             if (target - st.mag_amt).abs() < 0.002 {
                 st.mag_amt = target;
             }
